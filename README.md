@@ -79,3 +79,7 @@ The profile adapter also joins all 540 supplied MP IDs to their 2024 winning res
 | social-posts-preview/ | Standalone social and YouTube preview project |
 
 Scratch snapshots from the audit and label fixes are under scratch/rollback/. The separate UI and data connection recovery directories retain their original paths.
+
+## UP 2022 election data
+
+The [Python pipeline guide](docs/up-2022-election-pipeline.md) covers ECI extraction, web verification, Excel review, and optional imports.

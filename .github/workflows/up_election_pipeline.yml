@@ -1,0 +1,79 @@
+name: UP 2022 Assembly election pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Process constituency numbers 1 through this number (1–403)
+        type: number
+        default: 5
+        required: true
+      dry_run:
+        description: Update Excel and preview external writes
+        type: boolean
+        default: true
+        required: true
+      autofill_mode:
+        description: Optional Supabase upsert (requires dry_run to be unchecked)
+        type: choice
+        options: [none, supabase]
+        default: none
+  schedule:
+    - cron: '23 3 * * 1'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: up-election-pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Extract, verify and update Excel
+        id: pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          PIPELINE_LIMIT: ${{ inputs.limit || '5' }}
+          PIPELINE_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          PIPELINE_MODE: ${{ inputs.autofill_mode || 'none' }}
+        run: |
+          args=(--limit "$PIPELINE_LIMIT" --autofill-mode "$PIPELINE_MODE")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PIPELINE_DRY_RUN" == false ]]; then
+            args+=(--no-dry-run)
+          else
+            args+=(--dry-run)
+          fi
+          python scripts/pipeline.py "${args[@]}"
+
+      - name: Commit workbook changes
+        if: ${{ !cancelled() && steps.pipeline.outcome != 'skipped' }}
+        run: |
+          workbook=data/up_2022_election.xlsx
+          git add -- "$workbook"
+          if git diff --cached --quiet -- "$workbook"; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update UP 2022 election workbook" -- "$workbook"
+          git push origin "HEAD:$GITHUB_REF"
