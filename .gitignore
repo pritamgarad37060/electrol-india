@@ -17,3 +17,8 @@ scratch/
 
 # Local Netlify folder
 .netlify
+
+# Python election pipeline
+__pycache__/
+.venv/
+playwright-state.json
